@@ -1,0 +1,30 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { Pedido } from '../tipos'
+import { NombreDelComponente } from './NombreDelComponente'
+
+function pedidoDe(parcial: Partial<Pedido> = {}): Pedido {
+  return {
+    id: 'P-TEST',
+    cliente: 'Cliente de prueba',
+    clienteFrecuente: false,
+    fecha: '2026-12-01',
+    estado: 'Pendiente',
+    items: [{ producto: 'Producto', cantidad: 1, precioUnitario: 1_000 }],
+    historial: [{ estado: 'Pendiente', fecha: '2026-12-01' }],
+    ...parcial,
+  }
+}
+
+describe('NombreDelComponente', () => {
+  it('confirma el pedido', async () => {
+    const user = userEvent.setup()
+    const onConfirmar = vi.fn()
+    render(<NombreDelComponente pedido={pedidoDe()} onConfirmar={onConfirmar} />)
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar pedido P-TEST' }))
+
+    expect(onConfirmar).toHaveBeenCalledWith('P-TEST')
+  })
+})

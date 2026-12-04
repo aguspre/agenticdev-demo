@@ -1,0 +1,13 @@
+diff --git a/src/lib/descuentos.ts b/src/lib/descuentos.ts
+index 6b9c10e..d1407a5 100644
+--- a/src/lib/descuentos.ts
++++ b/src/lib/descuentos.ts
+@@ -18,7 +18,7 @@ export function calcularDescuento(pedido: Pedido): number {
+   const subtotal = calcularSubtotal(pedido)
+   let porcentaje = 0
+ 
+-  if (subtotal > UMBRAL_DESCUENTO_VOLUMEN) {
++  if (subtotal >= UMBRAL_DESCUENTO_VOLUMEN) {
+     porcentaje += PORCENTAJE_DESCUENTO_VOLUMEN
+   }
+   if (pedido.clienteFrecuente) {

@@ -1,0 +1,26 @@
+import { useState } from 'react'
+import type { Pedido } from '../tipos'
+
+interface NombreDelComponenteProps {
+  pedido: Pedido
+  onConfirmar: (id: string) => void
+}
+
+export function NombreDelComponente({ pedido, onConfirmar }: NombreDelComponenteProps) {
+  const [error, setError] = useState<string | null>(null)
+
+  function confirmar() {
+    // Validá acá con funciones de src/lib/, no con reglas escritas en el componente.
+    setError(null)
+    onConfirmar(pedido.id)
+  }
+
+  return (
+    <div className="panel">
+      <button type="button" onClick={confirmar} aria-label={`Confirmar pedido ${pedido.id}`}>
+        Confirmar
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}

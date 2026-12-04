@@ -1,0 +1,391 @@
+diff --git a/src/App.css b/src/App.css
+index 2478136..5ab8085 100644
+--- a/src/App.css
++++ b/src/App.css
+@@ -130,6 +130,10 @@
+   background: #d8f2e4;
+   color: #19613a;
+ }
++.estado-cancelado {
++  background: #f3dcdc;
++  color: #8a1f1f;
++}
+ 
+ .meta {
+   color: var(--texto-suave);
+@@ -186,3 +190,47 @@
+ .vacio {
+   color: var(--texto-suave);
+ }
++
++.boton-peligro {
++  margin-top: 16px;
++  padding: 8px 14px;
++  border: none;
++  border-radius: 8px;
++  background: #b42318;
++  color: #fff;
++  font: inherit;
++  font-weight: 600;
++  cursor: pointer;
++}
++
++.cancelacion {
++  margin-top: 16px;
++  display: grid;
++  gap: 8px;
++}
++
++.cancelacion textarea {
++  font: inherit;
++  padding: 8px;
++  border: 1px solid var(--borde);
++  border-radius: 8px;
++}
++
++.cancelacion .acciones {
++  display: flex;
++  gap: 8px;
++}
++
++.cancelacion .acciones .boton-peligro {
++  margin-top: 0;
++}
++
++.error {
++  color: #b42318;
++  margin: 0;
++}
++
++.aviso {
++  margin: 16px 0 0;
++  color: var(--texto-suave);
++}
+diff --git a/src/App.tsx b/src/App.tsx
+index 353fa4e..3bc81ec 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -3,14 +3,20 @@ import './App.css'
+ import { DetallePedido } from './components/DetallePedido'
+ import { ListaPedidos } from './components/ListaPedidos'
+ import { pedidosIniciales } from './data/pedidos'
++import { cancelarPedido } from './lib/cancelacion'
+ import type { Pedido } from './tipos'
+ 
+ export default function App() {
+-  const [pedidos] = useState<Pedido[]>(pedidosIniciales)
++  const [pedidos, setPedidos] = useState<Pedido[]>(pedidosIniciales)
+   const [seleccionadoId, setSeleccionadoId] = useState<string | null>(pedidosIniciales[0]?.id ?? null)
+ 
+   const seleccionado = pedidos.find((p) => p.id === seleccionadoId) ?? null
+ 
++  function cancelar(id: string, motivo: string) {
++    const hoy = new Date().toISOString().slice(0, 10)
++    setPedidos((actuales) => actuales.map((p) => (p.id === id ? cancelarPedido(p, motivo, hoy) : p)))
++  }
++
+   return (
+     <div className="app">
+       <header className="barra">
+@@ -19,7 +25,7 @@ export default function App() {
+       </header>
+       <main className="contenido">
+         <ListaPedidos pedidos={pedidos} seleccionadoId={seleccionadoId} onSeleccionar={setSeleccionadoId} />
+-        <DetallePedido pedido={seleccionado} />
++        <DetallePedido pedido={seleccionado} onCancelar={cancelar} />
+       </main>
+     </div>
+   )
+diff --git a/src/components/CancelarPedido.test.tsx b/src/components/CancelarPedido.test.tsx
+new file mode 100644
+index 0000000..e4b82ba
+--- /dev/null
++++ b/src/components/CancelarPedido.test.tsx
+@@ -0,0 +1,50 @@
++import { render, screen } from '@testing-library/react'
++import userEvent from '@testing-library/user-event'
++import { describe, expect, it, vi } from 'vitest'
++import type { EstadoPedido, Pedido } from '../tipos'
++import { CancelarPedido } from './CancelarPedido'
++
++function pedidoEn(estado: EstadoPedido): Pedido {
++  return {
++    id: 'P-TEST',
++    cliente: 'Cliente de prueba',
++    clienteFrecuente: false,
++    fecha: '2026-12-01',
++    estado,
++    items: [{ producto: 'Producto', cantidad: 1, precioUnitario: 1_000 }],
++    historial: [{ estado, fecha: '2026-12-01' }],
++  }
++}
++
++describe('CancelarPedido', () => {
++  it('cancela un pedido pendiente con motivo', async () => {
++    const user = userEvent.setup()
++    const onCancelar = vi.fn()
++    render(<CancelarPedido pedido={pedidoEn('Pendiente')} onCancelar={onCancelar} />)
++
++    await user.click(screen.getByRole('button', { name: 'Cancelar pedido P-TEST' }))
++    await user.type(screen.getByRole('textbox', { name: 'Motivo de la cancelación' }), 'Sin stock')
++    await user.click(screen.getByRole('button', { name: 'Confirmar cancelación' }))
++
++    expect(onCancelar).toHaveBeenCalledWith('P-TEST', 'Sin stock')
++  })
++
++  it('exige el motivo', async () => {
++    const user = userEvent.setup()
++    const onCancelar = vi.fn()
++    render(<CancelarPedido pedido={pedidoEn('Confirmado')} onCancelar={onCancelar} />)
++
++    await user.click(screen.getByRole('button', { name: 'Cancelar pedido P-TEST' }))
++    await user.click(screen.getByRole('button', { name: 'Confirmar cancelación' }))
++
++    expect(screen.getByRole('alert')).toHaveTextContent('Escribí el motivo de la cancelación.')
++    expect(onCancelar).not.toHaveBeenCalled()
++  })
++
++  it('no ofrece cancelar un pedido enviado', () => {
++    render(<CancelarPedido pedido={pedidoEn('Enviado')} onCancelar={() => {}} />)
++
++    expect(screen.queryByRole('button', { name: 'Cancelar pedido P-TEST' })).not.toBeInTheDocument()
++    expect(screen.getByText('Este pedido está enviado y ya no se puede cancelar.')).toBeInTheDocument()
++  })
++})
+diff --git a/src/components/CancelarPedido.tsx b/src/components/CancelarPedido.tsx
+new file mode 100644
+index 0000000..10e93a9
+--- /dev/null
++++ b/src/components/CancelarPedido.tsx
+@@ -0,0 +1,68 @@
++import { useState } from 'react'
++import { LARGO_MAXIMO_MOTIVO, puedeCancelarse, validarMotivo } from '../lib/cancelacion'
++import type { Pedido } from '../tipos'
++
++interface CancelarPedidoProps {
++  pedido: Pedido
++  onCancelar: (id: string, motivo: string) => void
++}
++
++export function CancelarPedido({ pedido, onCancelar }: CancelarPedidoProps) {
++  const [abierto, setAbierto] = useState(false)
++  const [motivo, setMotivo] = useState('')
++  const [error, setError] = useState<string | null>(null)
++
++  if (pedido.estado === 'Cancelado') {
++    return null
++  }
++
++  if (!puedeCancelarse(pedido)) {
++    return (
++      <p className="aviso">
++        Este pedido está {pedido.estado.toLowerCase()} y ya no se puede cancelar.
++      </p>
++    )
++  }
++
++  function confirmar() {
++    const mensaje = validarMotivo(motivo)
++    if (mensaje) {
++      setError(mensaje)
++      return
++    }
++    onCancelar(pedido.id, motivo.trim())
++    setAbierto(false)
++    setMotivo('')
++    setError(null)
++  }
++
++  if (!abierto) {
++    return (
++      <button type="button" className="boton-peligro" onClick={() => setAbierto(true)}>
++        Cancelar pedido {pedido.id}
++      </button>
++    )
++  }
++
++  return (
++    <div className="cancelacion">
++      <label htmlFor="motivo-cancelacion">Motivo de la cancelación</label>
++      <textarea
++        id="motivo-cancelacion"
++        value={motivo}
++        maxLength={LARGO_MAXIMO_MOTIVO}
++        rows={3}
++        onChange={(e) => setMotivo(e.target.value)}
++      />
++      {error && <p role="alert" className="error">{error}</p>}
++      <div className="acciones">
++        <button type="button" className="boton-peligro" onClick={confirmar}>
++          Confirmar cancelación
++        </button>
++        <button type="button" onClick={() => setAbierto(false)}>
++          Volver
++        </button>
++      </div>
++    </div>
++  )
++}
+diff --git a/src/components/DetallePedido.tsx b/src/components/DetallePedido.tsx
+index c37dabc..91279ef 100644
+--- a/src/components/DetallePedido.tsx
++++ b/src/components/DetallePedido.tsx
+@@ -1,13 +1,15 @@
+ import { calcularDescuento, calcularSubtotal, calcularTotal } from '../lib/descuentos'
+ import { formatearFecha, formatearMoneda } from '../lib/formato'
+ import type { Pedido } from '../tipos'
++import { CancelarPedido } from './CancelarPedido'
+ import { HistorialEstados } from './legacy/HistorialEstados'
+ 
+ interface DetallePedidoProps {
+   pedido: Pedido | null
++  onCancelar: (id: string, motivo: string) => void
+ }
+ 
+-export function DetallePedido({ pedido }: DetallePedidoProps) {
++export function DetallePedido({ pedido, onCancelar }: DetallePedidoProps) {
+   if (!pedido) {
+     return (
+       <section className="panel" aria-label="Detalle del pedido">
+@@ -62,6 +64,11 @@ export function DetallePedido({ pedido }: DetallePedidoProps) {
+         <dd className="total">{formatearMoneda(calcularTotal(pedido))}</dd>
+       </dl>
+ 
++      {pedido.motivoCancelacion && (
++        <p className="aviso">Motivo de la cancelación: {pedido.motivoCancelacion}</p>
++      )}
++      <CancelarPedido pedido={pedido} onCancelar={onCancelar} />
++
+       <HistorialEstados historial={pedido.historial} />
+     </section>
+   )
+diff --git a/src/lib/cancelacion.test.ts b/src/lib/cancelacion.test.ts
+new file mode 100644
+index 0000000..db1c791
+--- /dev/null
++++ b/src/lib/cancelacion.test.ts
+@@ -0,0 +1,62 @@
++import { describe, expect, it } from 'vitest'
++import type { EstadoPedido, Pedido } from '../tipos'
++import { cancelarPedido, puedeCancelarse, validarMotivo } from './cancelacion'
++
++function pedidoEn(estado: EstadoPedido): Pedido {
++  return {
++    id: 'P-TEST',
++    cliente: 'Cliente de prueba',
++    clienteFrecuente: false,
++    fecha: '2026-12-01',
++    estado,
++    items: [{ producto: 'Producto', cantidad: 1, precioUnitario: 1_000 }],
++    historial: [{ estado, fecha: '2026-12-01' }],
++  }
++}
++
++describe('puedeCancelarse', () => {
++  it.each<EstadoPedido>(['Pendiente', 'Confirmado'])('permite cancelar un pedido %s', (estado) => {
++    expect(puedeCancelarse(pedidoEn(estado))).toBe(true)
++  })
++
++  it.each<EstadoPedido>(['Enviado', 'Entregado', 'Cancelado'])('no permite cancelar un pedido %s', (estado) => {
++    expect(puedeCancelarse(pedidoEn(estado))).toBe(false)
++  })
++})
++
++describe('validarMotivo', () => {
++  it('exige un motivo', () => {
++    expect(validarMotivo('   ')).toBe('Escribí el motivo de la cancelación.')
++  })
++
++  it('rechaza motivos de más de 200 caracteres', () => {
++    expect(validarMotivo('x'.repeat(201))).toBe('El motivo no puede superar los 200 caracteres.')
++  })
++
++  it('acepta un motivo válido', () => {
++    expect(validarMotivo('El cliente se arrepintió')).toBeNull()
++  })
++})
++
++describe('cancelarPedido', () => {
++  it('cambia el estado, guarda el motivo y suma el cambio al historial', () => {
++    const cancelado = cancelarPedido(pedidoEn('Pendiente'), '  Sin stock  ', '2026-12-04')
++
++    expect(cancelado.estado).toBe('Cancelado')
++    expect(cancelado.motivoCancelacion).toBe('Sin stock')
++    expect(cancelado.historial.at(-1)).toEqual({ estado: 'Cancelado', fecha: '2026-12-04' })
++  })
++
++  it('no modifica el pedido original', () => {
++    const original = pedidoEn('Confirmado')
++    cancelarPedido(original, 'Sin stock', '2026-12-04')
++
++    expect(original.estado).toBe('Confirmado')
++  })
++
++  it('no permite cancelar un pedido enviado', () => {
++    expect(() => cancelarPedido(pedidoEn('Enviado'), 'Sin stock', '2026-12-04')).toThrow(
++      'El pedido P-TEST está Enviado y ya no se puede cancelar.',
++    )
++  })
++})
+diff --git a/src/lib/cancelacion.ts b/src/lib/cancelacion.ts
+new file mode 100644
+index 0000000..77cc0a3
+--- /dev/null
++++ b/src/lib/cancelacion.ts
+@@ -0,0 +1,37 @@
++import type { EstadoPedido, Pedido } from '../tipos'
++
++export const ESTADOS_CANCELABLES: EstadoPedido[] = ['Pendiente', 'Confirmado']
++export const LARGO_MAXIMO_MOTIVO = 200
++
++export function puedeCancelarse(pedido: Pedido): boolean {
++  return ESTADOS_CANCELABLES.includes(pedido.estado)
++}
++
++/** Devuelve un mensaje de error, o null si el motivo es válido. */
++export function validarMotivo(motivo: string): string | null {
++  const limpio = motivo.trim()
++  if (limpio.length === 0) {
++    return 'Escribí el motivo de la cancelación.'
++  }
++  if (limpio.length > LARGO_MAXIMO_MOTIVO) {
++    return `El motivo no puede superar los ${LARGO_MAXIMO_MOTIVO} caracteres.`
++  }
++  return null
++}
++
++/** Devuelve una copia del pedido cancelado. Lanza un error si no se puede cancelar. */
++export function cancelarPedido(pedido: Pedido, motivo: string, fecha: string): Pedido {
++  if (!puedeCancelarse(pedido)) {
++    throw new Error(`El pedido ${pedido.id} está ${pedido.estado} y ya no se puede cancelar.`)
++  }
++  const error = validarMotivo(motivo)
++  if (error) {
++    throw new Error(error)
++  }
++  return {
++    ...pedido,
++    estado: 'Cancelado',
++    motivoCancelacion: motivo.trim(),
++    historial: [...pedido.historial, { estado: 'Cancelado', fecha }],
++  }
++}
+diff --git a/src/tipos.ts b/src/tipos.ts
+index 678a7d1..eeee09b 100644
+--- a/src/tipos.ts
++++ b/src/tipos.ts
+@@ -1,6 +1,6 @@
+-export type EstadoPedido = 'Pendiente' | 'Confirmado' | 'Enviado' | 'Entregado'
++export type EstadoPedido = 'Pendiente' | 'Confirmado' | 'Enviado' | 'Entregado' | 'Cancelado'
+ 
+-export const ESTADOS: EstadoPedido[] = ['Pendiente', 'Confirmado', 'Enviado', 'Entregado']
++export const ESTADOS: EstadoPedido[] = ['Pendiente', 'Confirmado', 'Enviado', 'Entregado', 'Cancelado']
+ 
+ export interface ItemPedido {
+   producto: string
+@@ -22,4 +22,5 @@ export interface Pedido {
+   estado: EstadoPedido
+   items: ItemPedido[]
+   historial: CambioDeEstado[]
++  motivoCancelacion?: string
+ }

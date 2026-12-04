@@ -1,0 +1,10 @@
+{
+  // Menos ruido en las búsquedas del agente = menos tokens.
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/coverage": true,
+    "**/*.log": true,
+    "package-lock.json": true
+  }
+}

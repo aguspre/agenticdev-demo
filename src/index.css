@@ -1,0 +1,16 @@
+:root {
+  --tinta: #121826;
+  --papel: #f6f5f1;
+  --borde: #e2e0d8;
+  --texto-suave: #5f6574;
+  --acento: #6e56cf;
+
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--tinta);
+  background: var(--papel);
+}
+
+body {
+  margin: 0;
+}
